@@ -6,6 +6,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Çex B1 · Sualtı</title>
 <meta name="theme-color" content="#071a3d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Çex B1">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
@@ -97,6 +103,7 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:900;color:var(--sea)}
 <body>
 <div class="bubbles" aria-hidden="true"></div>
 <main id="app"></main>
+<script src="sound.js"></script>
 <script>
 /* ── Vault: in the phone build the content ships AES-GCM encrypted (vault.bin + *.bin audio).
    Key = PBKDF2-SHA256(password, salt, 250k) → AES-256-GCM. Format: vault.bin = salt16|iv12|ct, audio .bin = iv12|ct. */
@@ -109,10 +116,24 @@ async function unlock(pass) {
   window.CZ = JSON.parse(new TextDecoder().decode(await unb(v.slice(16), key))); // throws on a wrong password
   VAULT_KEY = key;
 }
+let AUDIO_KEY = null;
 async function audioSrc(name) {
-  if (!VAULT_KEY) return name;
+  if (!window.CZ || !CZ.audioKey) return name; // local dev: plain mp3 next to the page
+  AUDIO_KEY = AUDIO_KEY || await crypto.subtle.importKey('raw', Uint8Array.from(CZ.audioKey.match(/../g), h => parseInt(h, 16)), 'AES-GCM', false, ['decrypt']);
   const b = new Uint8Array(await (await fetch(name.replace(/\.mp3$/, '.bin'))).arrayBuffer());
-  return URL.createObjectURL(new Blob([await unb(b, VAULT_KEY)], { type: 'audio/mpeg' }));
+  return URL.createObjectURL(new Blob([await unb(b, AUDIO_KEY)], { type: 'audio/mpeg' }));
+}
+/* ── Offline: service worker caches the app, the vault and (after unlock) all audio ── */
+const OFF = { audio: 0, total: 0 };
+const offChip = () => { const c = document.getElementById('off'); if (c) c.textContent = !OFF.total ? '📡 onlayn' : OFF.audio < OFF.total ? `📥 ${OFF.audio}/${OFF.total}` : '✓ oflayn hazır'; };
+if ('serviceWorker' in navigator && !/^(localhost|127\.)/.test(location.hostname)) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.total) { Object.assign(OFF, e.data); offChip(); } });
+}
+function goOffline() {
+  if (!('serviceWorker' in navigator) || /^(localhost|127\.)/.test(location.hostname)) return;
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+  navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage('cache-audio'));
 }
 function lockScreen() {
   const app = document.getElementById('app'); let saved = ''; try { saved = localStorage.getItem('czb1-pass') || ''; } catch (e) {}
@@ -122,7 +143,7 @@ function lockScreen() {
     <label style="display:flex;gap:8px;align-items:center;justify-content:center;font-weight:700;margin:6px 0 12px"><input type="checkbox" id="rm" checked> Bu cihazda yadda saxla</label>
     <button class="btn" style="display:block;width:100%" id="ub">Aç 🤿</button></form><div class="fb" id="lfb"></div></div>`;
   const go = async pass => { document.getElementById('lfb').textContent = 'Açılır… 🫧';
-    try { await unlock(pass); try { if (document.getElementById('rm')?.checked !== false) localStorage.setItem('czb1-pass', pass); } catch (e) {} startApp(); }
+    try { await unlock(pass); if (window.SFX) SFX.play('logo'); goOffline(); try { if (document.getElementById('rm')?.checked !== false) localStorage.setItem('czb1-pass', pass); } catch (e) {} startApp(); }
     catch (e) { try { localStorage.removeItem('czb1-pass'); } catch (x) {} document.getElementById('lfb').innerHTML = '<span class="no">Parol səhvdir</span>'; } };
   document.getElementById('lk').onsubmit = e => { e.preventDefault(); go(document.getElementById('pw').value); };
   if (saved) go(saved);
@@ -187,7 +208,7 @@ function startApp() {
     const due = CZ.vocab.filter(v => (S.box[v.cs] ?? 0) < 3).length;
     app.innerHTML = `
       <div class="top"><div class="logo">Çex <b>B1</b> 🐠</div>
-        <div class="chips"><span class="chip">💎 ${S.xp} xal</span><span class="chip">🔒 şəxsi</span></div></div>
+        <div class="chips"><span class="chip">💎 ${S.xp} xal</span><span class="chip" id="off"></span><button class="chip" id="snd" style="cursor:pointer;color:inherit;font:inherit;font-weight:800;font-size:14px" aria-label="Səsi aç/bağla">${SFX.on ? '🔊' : '🔇'}</button></div></div>
       <div class="depth"><b>Səviyyən: ${LEVELS[i][0]}</b>${next ? ` · ${next[0]} üçün ${next[1] - S.xp} xal qalıb` : ''}
         <div class="bar"><i style="width:${pct}%"></i></div>
         <div class="levels">${LEVELS.map(([n]) => `<span>${n}</span>`).join('')}</div></div>
@@ -200,15 +221,17 @@ function startApp() {
         <button class="tile" data-go="stories"><span class="ico">🐙</span><span><span class="tag">Qısa hekayələr · ${CZ.stories.length}</span><b>Oxu, təəccüblən, cavab ver</b><small>Maraqlı faktlar · pravda/nepravda · düzgün formanı tap</small></span></button>
         <button class="tile" data-go="cards"><span class="ico">🃏</span><span><span class="tag">Dalış 1 · Flashkart</span><b>${esc(CZ.unit)}</b><small>${CZ.vocab.length} söz · nümunə cümlə, səs, danışıq</small></span></button>
         <button class="tile" data-go="quiz"><span class="ico">🎯</span><span><span class="tag">Dalış 1 · Quiz</span><b>Çətin sözlər quizi</b><small>Dinlə, boşluğu doldur, mənasını tap</small></span></button>
-        <button class="tile" data-go="grammar"><span class="ico">🧩</span><span><span class="tag">Qrammatika</span><b>Felin forması</b><small>${esc(CZ.grammar.source)}</small></span></button>
+        <button class="tile" data-go="grammar"><span class="ico">🧩</span><span><span class="tag">Qrammatika · ${CZ.lessons.length} dərs</span><b>Qrammatika testləri</b><small>${CZ.lessons.reduce((n, l) => n + l.items.length, 0)} tapşırıq · B1 cvičebnice + učebnice</small></span></button>
         <button class="tile locked" aria-disabled="true"><span class="ico">🏠</span><span><span class="tag">Dalış 2 · bağlıdır</span><b>Bydlení · Mənzil</b><small>Dalış 1-i 80%-lə keç</small></span></button>
       </div>
       <div class="sec">İmtahan rejimi · real format</div>
       <div class="grid">
-        <button class="tile" data-go="reading"><span class="ico">📖</span><span><span class="tag">Čtení · Úloha 1</span><b>Oxu: ANO / NE</b><small>${esc(CZ.reading.test)}</small></span></button>
-        <button class="tile" data-go="listening"><span class="ico">🎧</span><span><span class="tag">Poslech · Úloha 1</span><b>Dinləmə: 3 dialoq</b><small>CCE-B1 vzorová varianta · real audio</small></span></button>
+        ${CZ.exams.map((x, k) => `<button class="tile" data-exam="${k}"><span class="ico">${x.tts ? '🐠' : '📝'}</span><span><span class="tag">İmtahan ${k + 1}${(S.exam || {})[x.id] ? ` · ✓ ${esc((S.exam || {})[x.id])}` : ''}</span><b>${esc(x.name)}</b><small>Oxu · Dinləmə · Yazı · Danışıq</small></span></button>`).join('')}
       </div>
-      <p class="note">Nümunə versiya: hər bölmədən bir parça. Məzmun sənin kitablarındandır və yalnız sənin üçündür.</p>`;
+      <p class="note">Məzmun sənin kitablarındandır və yalnız sənin üçündür 🔒</p>`;
+    app.querySelectorAll('[data-exam]').forEach(b => b.onclick = () => { SFX.play('tap'); examMenu(CZ.exams[+b.dataset.exam]); });
+    offChip();
+    $('#snd').onclick = () => { $('#snd').textContent = SFX.toggle() ? '🔊' : '🔇'; };
   }
 
   /* ════ FLASHCARDS ════ */
@@ -230,7 +253,7 @@ function startApp() {
             ${v.example_az ? `<p style="margin:0;font-size:17px">${esc(v.example_az)}</p>` : ''}</div>
         </div></div>
         <div class="row"><button class="btn red" id="again">Təkrar 🔁</button><button class="btn green" id="know">Bilirəm ✓</button></div>`;
-      if ($('#ph')) fillPhoto($('#ph'), v.photo || v.cs); setTimeout(() => speak(v.cs), 250);
+      if ($('#ph')) fillPhoto($('#ph'), v.photo || v.cs);
       $('#card').onclick = e => { if (!e.target.closest('.say')) $('#card').classList.toggle('flip'); };
       $('#sp').onclick = () => speak(v.example_cs || v.cs, .8);
       $('#mic').onclick = () => listenFor(v.cs, $('#mic'), $('#fb'));
@@ -272,35 +295,47 @@ function startApp() {
       app.querySelectorAll('.opt').forEach(b => b.onclick = () => {
         if (app.querySelector('.opt.right')) return;
         const right = opts[+b.dataset.k] === v; app.querySelectorAll('.opt')[opts.indexOf(v)].classList.add('right');
+        SFX.play(right ? 'correct' : 'wrong');
         if (!right) b.classList.add('wrong'); else { ok++; S.xp += 3; save(); }
         S.box[v.cs] = right ? Math.min(5, (S.box[v.cs] ?? 0) + 1) : 0; save();
         $('#fb').innerHTML = (right ? '<span class="ok">Düzdür! 🐟</span>' : `<span class="no">Düzgün: ${esc(v.cs)} = ${esc(v.az)}</span>`)
           + (v.example_cs ? `<p style="margin:6px 0 0;font-weight:700">${hl(v.example_cs, v.cs)}</p>` : '');
-        speak(v.example_cs || v.cs); setTimeout(() => { i++; show(); }, 2600);
+        setTimeout(() => { i++; show(); }, 2600);
       });
     };
     show();
   }
 
-  /* ════ GRAMMAR (typed gap fill from her workbook) ════ */
+  /* ════ GRAMMAR (typed gap fill, her B1 workbook + textbook, 10 lessons) ════ */
+  const plain = t => norm(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   function grammar() {
-    const items = CZ.grammar.items.filter(x => !x.a.includes('...'));
+    const best = S.gram || {};
+    app.innerHTML = `<button class="back" data-go="home">← Geri</button><h2 style="margin-bottom:12px">Qrammatika 🧩</h2>
+      <div class="grid">${CZ.lessons.map((l, k) => `<button class="tile" data-l="${k}"><span class="ico">${l.n}</span><span>
+        <span class="tag">${esc(l.title)}${best[l.n] != null ? ` · ən yaxşı ${best[l.n]}/10` : ''}</span><b>${esc(l.grammar[0] || l.title)}</b><small>${esc(l.grammar.slice(1).join(' · '))}</small></span></button>`).join('')}</div>`;
+    app.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { SFX.play('tap'); grammarRun(CZ.lessons[+b.dataset.l]); });
+  }
+  function grammarRun(L) {
+    const items = shuffle(L.items).slice(0, 10);
     let i = 0, ok = 0;
     const show = () => {
-      if (i >= items.length) return result(ok, items.length, 'Qrammatika');
+      if (i >= items.length) { (S.gram = S.gram || {})[L.n] = Math.max(S.gram[L.n] || 0, ok); save(); return result(ok, items.length, 'Qrammatika'); }
       const it = items[i], answers = it.a.split('/').map(s => s.trim());
-      app.innerHTML = `<button class="back" data-go="home">← Geri</button><div class="prog"><i style="width:${i / items.length * 100}%"></i></div>
-        <div class="panel"><span class="tag">${esc(CZ.grammar.source)}</span><p style="margin:6px 0;color:var(--muted);font-weight:700">${esc(it.instructions)}</p>
-        <div class="q">${esc(it.q).replace(/\.{4,}/, '<u>&nbsp;?&nbsp;</u>')}</div>
+      app.innerHTML = `<button class="back" data-go="grammar">← Dərslər</button><div class="prog"><i style="width:${i / items.length * 100}%"></i></div>
+        <div class="panel"><span class="tag">Dərs ${L.n} · ${esc(L.title)}</span><p style="margin:6px 0;color:var(--muted);font-weight:700">${esc(it.instructions)}</p>
+        <div class="q">${esc(it.q).replace(/(\.{4,}|…{2,}|_{3,})/, '<u>&nbsp;?&nbsp;</u>')}</div>
         <input type="text" id="in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="cavabı yaz" aria-label="Cavab">
         <div class="row"><button class="btn" id="chk">Yoxla</button></div><div class="fb" id="fb"></div></div>`;
       const inp = $('#in'); inp.focus();
       const check = () => {
         if ($('#fb').dataset.done) { i++; return show(); }
-        const right = answers.some(a => norm(a) === norm(inp.value));
-        if (right) { ok++; S.xp += 4; save(); }
+        const exact = answers.some(a => norm(a) === norm(inp.value)), close = !exact && answers.some(a => plain(a) === plain(inp.value));
+        if (exact || close) { ok++; S.xp += 4; save(); }
+        SFX.play(exact || close ? 'correct' : 'wrong');
         $('#fb').dataset.done = 1;
-        $('#fb').innerHTML = right ? '<span class="ok">Düzdür! ✓</span>' : `<span class="no">Düzgün cavab: <b>${esc(it.a)}</b></span>`;
+        $('#fb').innerHTML = exact ? '<span class="ok">Düzdür! ✓</span>'
+          : close ? `<span class="ok">Düzdür! Yalnız diakritikaya bax: <b>${esc(it.a)}</b></span>`
+          : `<span class="no">Düzgün cavab: <b>${esc(it.a)}</b></span>`;
         $('#chk').textContent = 'Növbəti →';
       };
       $('#chk').onclick = check; inp.onkeydown = e => { if (e.key === 'Enter') check(); };
@@ -333,15 +368,82 @@ function startApp() {
         <b>${ok / items.length >= .6 ? 'Bu tapşırıqdan keçid səviyyəsindəsən ✓' : 'Hələ 60%-ə çatmır. Səhvlərə bax və yenidən cəhd et.'}</b></div>${after || ''}`;
       $('#sub').remove(); };
   }
-  const reading = () => ynTask({ kind: 'reading', head: 'Čtení · Úloha 1/4',
-    intro: `<p style="margin-top:0;font-weight:700">${esc(CZ.reading.instructions)}</p><div class="text">${esc(CZ.reading.text)}</div>`,
-    items: CZ.reading.items });
-  const listening = () => { const L = CZ.listen, scripts = [...new Set(L.items.map(i => i.transcript))];
-    ynTask({ kind: 'listening', head: 'Poslech · Úloha 1/4',
-      intro: `<p style="margin-top:0;font-weight:700">Dialoqları dinləyin və hər sual üçün düzgün variantı seçin. İmtahanda hər yazı iki dəfə səslənir.</p><audio controls preload="metadata"></audio><div class="fb" id="aud">Audio yüklənir… 🫧</div>`,
-      items: L.items, after: `<details><summary>Dinləmə mətnini göstər (transkript)</summary>${scripts.map(s => `<p class="transcript">${esc(s)}</p>`).join('')}</details>` });
-    audioSrc('poslech-cce-u1.mp3').then(u => { const a = app.querySelector('audio'); if (a) { a.src = u; $('#aud').textContent = ''; } })
-      .catch(() => { const f = $('#aud'); if (f) f.innerHTML = '<span class="no">Audio açılmadı</span>'; }); };
+  /* ════ EXAM MODE: 9 full exams in the official format ════ */
+  const SUB = { reading: ['📖', 'Čtení · Oxu', 50], listening: ['🎧', 'Poslech · Dinləmə', 40], writing: ['✍️', 'Psaní · Yazı', 60], speaking: ['🗣️', 'Mluvení · Danışıq', 0] };
+  function examMenu(X) {
+    app.innerHTML = `<button class="back" data-go="home">← Geri</button><h2 style="margin-bottom:4px">${esc(X.name)}</h2>
+      <p style="margin:0 0 12px;opacity:.85;font-weight:700">Keçid: hər bölmədən ən azı 15/25 (60%). Yazılı bölmələrdən biri 12,5/25 ola bilər, danışıq yox.</p>
+      <div class="grid">${Object.entries(SUB).filter(([k]) => (X[k] || []).length).map(([k, [ico, name, min]]) => `<button class="tile" data-sub="${k}"><span class="ico">${ico}</span><span>
+        <span class="tag">${min ? min + ' dəq' : 'cütlə · 15–18 dəq'}</span><b>${name}</b><small>${X[k].length} tapşırıq${k === 'listening' ? (X.audio ? ' · real audio' : ' · çex səsi oxuyur') : ''}</small></span></button>`).join('')}</div>`;
+    app.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { SFX.play('tap'); ({ reading: examChoice, listening: examChoice, writing: examWriting, speaking: examSpeaking })[b.dataset.sub](X, b.dataset.sub); });
+  }
+  const optList = (it, k, name) => it.opts.length === 2 && it.opts[0] === 'ANO'
+    ? `<span class="row" style="flex:none">${it.opts.map((o, j) => `<button class="opt" data-k="${k}" data-j="${j}">${o}</button>`).join('')}</span>`
+    : `<div class="opts" style="margin-top:8px">${it.opts.map((o, j) => `<button class="opt" data-k="${k}" data-j="${j}">${esc(o)}</button>`).join('')}</div>`;
+  function examChoice(X, sub) {
+    const tasks = X[sub], all = tasks.flatMap(t => t.items), ans = {}; let n = 0;
+    app.innerHTML = `<button class="back" id="quit">← ${esc(X.name)}</button>
+      <div class="examhead" style="position:sticky;top:env(safe-area-inset-top,0px);z-index:3;background:var(--deep);padding:6px 0"><span>${SUB[sub][1]}</span><span class="timer" id="tm">--:--</span></div>
+      ${sub === 'listening' ? (X.audio ? `<div class="panel" style="position:sticky;top:calc(52px + env(safe-area-inset-top,0px));z-index:3;padding:8px 12px"><audio controls preload="metadata" style="margin:0"></audio><div class="fb" id="aud" style="margin:0;min-height:0">Audio yüklənir… 🫧</div></div>` : '<p style="font-weight:700">Hər tapşırığın 🔊 düyməsinə bas. İmtahandakı kimi iki dəfə dinlə.</p>') : ''}
+      ${tasks.map(t => `<div class="panel" style="margin:14px 0"><span class="tag">Úloha ${t.task}</span><p style="margin:4px 0 10px;font-weight:700">${esc(t.instructions || '')}</p>
+        ${sub === 'listening' && X.tts && t.transcript ? `<button class="say" data-tts="${t.task}" aria-label="Dinlə">🔊</button>` : ''}
+        ${sub === 'reading' && t.text ? `<div class="text">${esc(t.text)}</div>` : ''}
+        ${t.items.map(it => { const k = n++; return `<div style="padding:10px 0;border-bottom:1px solid #e3ebf5" data-item="${k}"><b>${k + 1}.</b> ${esc(it.q)}
+          ${it.accept ? `<input type="text" data-in="${k}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="söz və ya rəqəm">` : optList(it, k)}</div>`; }).join('')}
+        ${sub === 'listening' && t.transcript ? `<details class="tr" hidden><summary>Transkript</summary><p class="transcript">${esc(t.transcript)}</p></details>` : ''}</div>`).join('')}
+      <div class="row" style="margin:14px 0 30px"><button class="btn" id="sub">Təhvil ver</button></div><div id="after"></div>`;
+    startTimer(SUB[sub][2] * 60, $('#tm'));
+    $('#quit').onclick = () => { clearInterval(timer); examMenu(X); };
+    if (sub === 'listening' && X.audio) audioSrc(X.audio).then(u => { const a = app.querySelector('audio'); if (a) { a.src = u; $('#aud').remove(); } }).catch(() => { const f = $('#aud'); if (f) f.innerHTML = '<span class="no">Audio açılmadı</span>'; });
+    app.querySelectorAll('[data-tts]').forEach(b => b.onclick = () => speak(tasks.find(t => t.task == b.dataset.tts).transcript.replace(/^[^:\n]{1,20}:\s*/gm, ''), .9));
+    app.querySelectorAll('.opt[data-k]').forEach(b => b.onclick = () => { if (ans.done) return; const k = b.dataset.k;
+      app.querySelectorAll(`.opt[data-k="${k}"]`).forEach(x => x.style.borderColor = 'transparent'); b.style.borderColor = 'var(--sea)'; ans[k] = +b.dataset.j; SFX.play('tap'); });
+    $('#sub').onclick = () => { if (ans.done) return; ans.done = true; clearInterval(timer); speechSynthesis.cancel(); let ok = 0;
+      all.forEach((it, k) => {
+        if (it.accept) { const inp = app.querySelector(`[data-in="${k}"]`), r = it.accept.some(a => plain(a) === plain(inp.value)); if (r) ok++;
+          inp.style.borderColor = r ? 'var(--green)' : 'var(--coral)'; if (!r) inp.insertAdjacentHTML('afterend', `<div class="no" style="font-weight:800">Düzgün: ${esc(it.accept[0])}</div>`); return; }
+        const btns = app.querySelectorAll(`.opt[data-k="${k}"]`); btns[it.a]?.classList.add('right');
+        if (ans[k] === it.a) ok++; else if (ans[k] != null) btns[ans[k]].classList.add('wrong'); });
+      const pts = Math.round(ok / all.length * 25 * 10) / 10, pass = pts >= 15;
+      (S.exam = S.exam || {})[X.id] = `${sub === 'reading' ? 'oxu' : 'dinləmə'} ${pts}/25`; S.xp += ok; save(); SFX.play(pass ? 'fanfare' : 'wrong');
+      app.querySelectorAll('.tr').forEach(d => d.hidden = false);
+      $('#after').innerHTML = `<div class="panel result"><div class="big">${pts}/25</div><b>${ok}/${all.length} düz · ${pass ? 'Keçid balı ✓ (≥15)' : pts >= 12.5 ? 'Sərhəddədir: yalnız bir yazılı bölmədə 12,5 kifayətdir' : 'Hələ 15-ə çatmır. Səhvlərə bax 🫧'}</b></div>`;
+      $('#sub').remove(); $('#after').scrollIntoView({ behavior: 'smooth' }); };
+  }
+  const words = t => (t.trim().match(/\S+/g) || []).length;
+  function examWriting(X) {
+    app.innerHTML = `<button class="back" id="quit">← ${esc(X.name)}</button>
+      <div class="examhead"><span>Psaní · Yazı</span><span class="timer" id="tm">--:--</span></div>
+      ${X.writing.map((w, k) => `<div class="panel" style="margin:14px 0"><span class="tag">Úloha ${w.task} · min. ${w.min_words} slov</span>
+        <p style="white-space:pre-line;margin:6px 0">${esc(w.prompt)}</p>${(w.points || []).length ? `<ul style="margin:0 0 8px;padding-left:20px">${w.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
+        <textarea data-w="${k}" rows="8" style="width:100%;font:inherit;padding:12px;border-radius:14px;border:3px solid #cfdcec" placeholder="Burada yaz…"></textarea>
+        <div class="fb" data-wc="${k}">0 söz</div><div data-model="${k}"></div></div>`).join('')}
+      <div class="row" style="margin-bottom:30px"><button class="btn" id="sub">Bitirdim</button></div>`;
+    startTimer(60 * 60, $('#tm')); $('#quit').onclick = () => { clearInterval(timer); examMenu(X); };
+    const mins = X.writing.map(w => w.min_words);
+    app.querySelectorAll('[data-w]').forEach(t => t.oninput = () => { const k = t.dataset.w, n = words(t.value), zero = mins[k] === 75 ? 55 : 70;
+      app.querySelector(`[data-wc="${k}"]`).innerHTML = `${n} söz ${n >= mins[k] ? '<span class="ok">✓</span>' : n < zero ? `<span class="no">(${zero}-dən az = 0 bal)</span>` : '<span class="no">(azdır)</span>'}`; });
+    $('#sub').onclick = () => { clearInterval(timer); SFX.play('swoosh');
+      X.writing.forEach((w, k) => app.querySelector(`[data-model="${k}"]`).innerHTML = w.model ? `<details open><summary>Nümunə cavab</summary><p class="transcript">${esc(w.model)}</p></details>`
+        : '<p style="color:var(--muted);font-weight:700">Bu kitabda nümunə cavab yoxdur. Mətnini müəllimə göstər.</p>');
+      S.xp += 10; save(); $('#sub').remove(); };
+  }
+  function examSpeaking(X) {
+    app.innerHTML = `<button class="back" data-go="home">← Geri</button><h2 style="margin-bottom:10px">Mluvení · Danışıq</h2>
+      ${X.speaking.map((p, k) => `<div class="panel" style="margin:14px 0"><span class="tag">Úloha ${p.task}</span><h3 style="margin:4px 0 8px">${esc(p.title || '')}</h3>
+        ${(p.prompts || []).map((q, j) => `<div class="yn"><span>${esc(q)}</span><button class="say" style="width:42px;height:42px;font-size:20px" data-q="${k}-${j}" aria-label="Dinlə">🔊</button></div>`).join('')}
+        <div class="row" style="flex:none;gap:12px;margin-top:12px;align-items:center"><button class="say" data-mic="${k}" aria-label="Danış">🎤</button><span style="font-weight:700;color:var(--muted)">Cavabını de, yazıya çevirim</span></div>
+        <div class="fb" data-said="${k}"></div>${p.model ? `<details><summary>Nümunə cavab</summary><p class="transcript">${esc(p.model)}</p></details>` : ''}</div>`).join('')}`;
+    app.querySelectorAll('[data-q]').forEach(b => b.onclick = () => { const [k, j] = b.dataset.q.split('-'); speak(X.speaking[k].prompts[j]); });
+    app.querySelectorAll('[data-mic]').forEach(b => b.onclick = () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition, out = app.querySelector(`[data-said="${b.dataset.mic}"]`);
+      if (!SR) { out.innerHTML = '<span class="no">Bu brauzer danışığı tanımır.</span>'; return; }
+      const r = new SR(); r.lang = 'cs-CZ'; r.continuous = true; r.interimResults = true; b.classList.add('rec'); let txt = '';
+      r.onresult = e => { txt = [...e.results].map(x => x[0].transcript).join(' '); out.textContent = txt; };
+      r.onend = () => { b.classList.remove('rec'); if (txt) { out.innerHTML = `„${esc(txt)}“ <br><small>${words(txt)} söz</small>`; S.xp += 3; save(); } };
+      r.start(); setTimeout(() => r.stop(), 60000); b.onclick = () => r.stop();
+    });
+  }
 
   /* ════ STORIES: short interesting text → playful questions ════ */
   function stories() {
@@ -361,7 +463,7 @@ function startApp() {
         <p class="storytext">${text}</p><div class="fb" id="gl"><small style="color:var(--muted);font-weight:800">Altı xətli sözə toxun, tərcüməsini gör</small></div>
         <div class="row"><button class="btn" id="go">Suallara keç →</button></div></div>`;
     $('#sp').onclick = () => speak(s.text, .85);
-    app.querySelectorAll('.gl').forEach(g => g.onclick = () => { $('#gl').innerHTML = `<b>${esc(g.dataset.base)}</b> = ${esc(g.dataset.az)}`; speak(g.dataset.base); });
+    app.querySelectorAll('.gl').forEach(g => g.onclick = () => { $('#gl').innerHTML = `<b>${esc(g.dataset.base)}</b> = ${esc(g.dataset.az)}`; });
     $('#go').onclick = () => storyQs(s);
   }
   function storyQs(s) {
@@ -379,6 +481,7 @@ function startApp() {
       app.querySelectorAll('.opt').forEach(b => b.onclick = () => {
         if (app.querySelector('.opt.right')) return;
         const right = +b.dataset.k === a; app.querySelectorAll('.opt')[a].classList.add('right');
+        SFX.play(right ? 'correct' : 'wrong');
         if (right) ok++; else b.classList.add('wrong');
         $('#fb').innerHTML = (right ? '<span class="ok">Düzdür! 🐟</span>' : '<span class="no">Bu dəfə yox 🫧</span>') + (q.why_az ? `<p style="margin:6px 0 0">💡 ${esc(q.why_az)}</p>` : '')
           + `<div class="row" style="margin-top:10px"><button class="btn" id="nx">Növbəti →</button></div>`;
@@ -392,16 +495,18 @@ function startApp() {
   const review = () => cards([...CZ.vocab].sort((a, b) => (S.box[a.cs] ?? 0) - (S.box[b.cs] ?? 0)).slice(0, 10), 'Ümumi təkrar');
 
   function result(ok, n, title, back) {
-    const pct = ok / n; if (pct >= .8 && !S.done.d1) { S.done.d1 = true; S.xp += 20; save(); toast('Dalış 2 açıldı! 🏠 +20 xal'); }
+    const pct = ok / n; SFX.play(pct >= .8 ? 'fanfare' : 'swoosh'); if (pct >= .8 && !S.done.d1) { S.done.d1 = true; S.xp += 20; save(); toast('Dalış 2 açıldı! 🏠 +20 xal'); }
     app.innerHTML = `<button class="back" data-go="home">← Geri</button><div class="panel result"><h2>${esc(title)}</h2>
       <div class="big">${ok}/${n}</div><p><b>${pct >= .8 ? 'Daha dərinə daldın! 🤿' : pct >= .6 ? 'Yaxşıdır! 80%-ə çatanda növbəti dalış açılır.' : 'Səhv etdiyin sözlər gündəlik təkrara düşdü 🫧'}</b></p>
       <div class="row"><button class="btn ghost" data-go="home">Əsas səhifə</button><button class="btn" data-go="${back || (title === 'Qrammatika' ? 'grammar' : 'quiz')}">${back ? 'Növbəti hekayə' : 'Yenidən'}</button></div></div>`;
   }
 
-  const ROUTES = { home, cards: () => cards(), quiz, grammar, reading, listening, review, stories };
+  const ROUTES = { home, cards: () => cards(), quiz, grammar, review, stories };
   function go(r) { clearInterval(timer); if ('speechSynthesis' in window) speechSynthesis.cancel(); (ROUTES[r] || home)(); window.scrollTo(0, 0); }
-  document.addEventListener('click', e => { const t = e.target.closest('[data-go]'); if (t) go(t.dataset.go); });
+  document.addEventListener('click', e => { const t = e.target.closest('[data-go]'); if (t) { SFX.play('tap'); go(t.dataset.go); } });
   home();
+  // warm the offline cache with the few word photos
+  if (navigator.onLine) CZ.vocab.filter(v => v.photo).forEach(v => photo(v.photo).then(u => u && fetch(u, { mode: 'no-cors' }).catch(() => {})));
 }
 if (window.CZ) startApp(); else lockScreen();
 </script>
