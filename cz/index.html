@@ -98,12 +98,25 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:900;color:var(--sea)}
 .gl{all:unset;cursor:pointer;border-bottom:3px dotted var(--sea);font-weight:800}
 .gl:focus-visible{outline:2px solid var(--sea)}
 .opts.tf{grid-template-columns:1fr 1fr}.opts.tf .opt{text-align:center;font-size:20px}
+.hook{font-family:"Baloo 2";font-size:21px;line-height:1.35;margin:0 0 12px;color:var(--sea)}
+.rule{margin:0;padding-left:22px;display:grid;gap:8px}.rule li{font-weight:700}
+.tbl{overflow-x:auto;margin:0 0 12px}.tbl table{border-collapse:collapse;width:100%;font-size:16px}
+.tbl th{background:var(--sea);color:#fff;text-align:left;padding:6px 10px}.tbl td{padding:6px 10px;border-bottom:1px solid #e3ebf5}
+.tbl tr:nth-child(even) td{background:var(--foam)}
+.ex{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #e3ebf5}
+.ex .cs{display:block;font-weight:800}.ex small{color:var(--muted);font-weight:700}
+.say.mini{width:38px;height:38px;font-size:17px;flex:none}
+.trick{background:#fffbea;border-left:6px solid var(--yellow);border-radius:12px;padding:12px 14px;font-weight:800;margin-bottom:12px}
+.ln{background:var(--foam);border-radius:16px 16px 16px 4px;padding:8px 12px;margin:8px 40px 8px 0;font-weight:700;cursor:pointer}
+.ln.r{background:#fff2c9;border-radius:16px 16px 4px 16px;margin:8px 0 8px 40px}.ln small{display:block;font-size:12px;font-weight:900;color:var(--sea);text-transform:uppercase;letter-spacing:.05em}
+.mistake{display:grid;gap:4px;background:var(--foam);border-radius:12px;padding:12px 14px;font-weight:800}.mistake small{color:var(--muted)}
 </style>
 </head>
 <body>
 <div class="bubbles" aria-hidden="true"></div>
 <main id="app"></main>
 <script src="sound.js"></script>
+<script src="numbers.js"></script>
 <script>
 /* ── Vault: in the phone build the content ships AES-GCM encrypted (vault.bin + *.bin audio).
    Key = PBKDF2-SHA256(password, salt, 250k) → AES-256-GCM. Format: vault.bin = salt16|iv12|ct, audio .bin = iv12|ct. */
@@ -151,7 +164,7 @@ function lockScreen() {
 
 function startApp() {
   const $ = s => document.querySelector(s), app = $('#app');
-  CZ.stories = CZ.stories || [];
+  CZ.stories = CZ.stories || []; CZ.guide = CZ.guide || []; CZ.topics = CZ.topics || [];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('czb1-' + k)) ?? d; } catch (e) { return d; } },
@@ -218,6 +231,8 @@ function startApp() {
       </div>
       <div class="sec">Quiz rejimi · dalışlar</div>
       <div class="grid">
+        <button class="tile" data-go="numbers"><span class="ico">🔢</span><span><span class="tag">Rəqəmlər zalı · sonsuz məşq</span><b>Rəqəm, saat, tarix, aylar</b><small>Dinlə və yaz · půl třetí · pátého května · 5 korun</small></span></button>
+        ${CZ.topics.length ? `<button class="tile" data-go="topics"><span class="ico">🗂️</span><span><span class="tag">Mövzular · ${CZ.topics.length}</span><b>Həkim, hava, xarakter, mənzil…</b><small>Sözlər · dialoqlar · mətnlər · quiz</small></span></button>` : ''}
         <button class="tile" data-go="stories"><span class="ico">🐙</span><span><span class="tag">Qısa hekayələr · ${CZ.stories.length}</span><b>Oxu, təəccüblən, cavab ver</b><small>Maraqlı faktlar · pravda/nepravda · düzgün formanı tap</small></span></button>
         <button class="tile" data-go="cards"><span class="ico">🃏</span><span><span class="tag">Dalış 1 · Flashkart</span><b>${esc(CZ.unit)}</b><small>${CZ.vocab.length} söz · nümunə cümlə, səs, danışıq</small></span></button>
         <button class="tile" data-go="quiz"><span class="ico">🎯</span><span><span class="tag">Dalış 1 · Quiz</span><b>Çətin sözlər quizi</b><small>Dinlə, boşluğu doldur, mənasını tap</small></span></button>
@@ -238,7 +253,7 @@ function startApp() {
   function cards(list = CZ.vocab, title = 'Flashkart') {
     let i = 0;
     const show = () => {
-      if (i >= list.length) { S.xp += 10; save(); toast('Dalış bitdi! +10 xal 🫧'); return go('quiz'); }
+      if (i >= list.length) { S.xp += 10; save(); toast('Dalış bitdi! +10 xal 🫧'); return go(curPack && title === curPack.title_az ? 'topics' : 'quiz'); }
       const v = list[i];
       app.innerHTML = `<button class="back" data-go="home">← Geri</button>
         <div class="prog"><i style="width:${i / list.length * 100}%"></i></div>
@@ -249,7 +264,7 @@ function startApp() {
             ${v.example_cs ? `<p style="margin:0;font-size:17px">${hl(v.example_cs, v.cs)}</p>` : ''}
             <div class="row" style="flex:none;gap:14px"><button class="say" id="sp" aria-label="Dinlə">🔊</button><button class="say" id="mic" aria-label="Danış">🎤</button></div>
             <div class="fb" id="fb"></div><small style="color:var(--muted);font-weight:800">Kartı çevirmək üçün toxun</small></div>
-          <div class="face b"><div class="word" style="font-size:32px">${esc(v.az)}</div><div class="gen">${esc(v.en)}</div>
+          <div class="face b"><div class="word" style="font-size:32px">${esc(v.az)}</div><div class="gen">${esc(v.en || '')}</div>
             ${v.example_az ? `<p style="margin:0;font-size:17px">${esc(v.example_az)}</p>` : ''}</div>
         </div></div>
         <div class="row"><button class="btn red" id="again">Təkrar 🔁</button><button class="btn green" id="know">Bilirəm ✓</button></div>`;
@@ -309,11 +324,58 @@ function startApp() {
   /* ════ GRAMMAR (typed gap fill, her B1 workbook + textbook, 10 lessons) ════ */
   const plain = t => norm(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   function grammar() {
-    const best = S.gram || {};
-    app.innerHTML = `<button class="back" data-go="home">← Geri</button><h2 style="margin-bottom:12px">Qrammatika 🧩</h2>
+    const best = S.gram || {}, read = S.read || {};
+    app.innerHTML = `<button class="back" data-go="home">← Geri</button><h2 style="margin-bottom:4px">Qrammatika 🧩</h2>
+      <p style="margin:0 0 12px;opacity:.85;font-weight:700">Əvvəl qısa qaydanı oxu, sonra testlə möhkəmlət.</p>
+      ${CZ.guide.length ? `<div class="sec">📘 Qaydalar · qısa və aydın</div><div class="grid">${CZ.guide.map((g, k) => `<button class="tile" data-g="${k}"><span class="ico">${esc(g.emoji)}</span><span>
+        <span class="tag">${esc(g.title)} · ${esc(g.level)}${read[g.id] ? ' · ✓ oxundu' : ''}</span><b>${esc(g.title_az)}</b><small>${esc(g.hook)}</small></span></button>`).join('')}</div>` : ''}
+      <div class="sec">🧩 Testlər · kitablarından</div>
       <div class="grid">${CZ.lessons.map((l, k) => `<button class="tile" data-l="${k}"><span class="ico">${l.n}</span><span>
         <span class="tag">${esc(l.title)}${best[l.n] != null ? ` · ən yaxşı ${best[l.n]}/10` : ''}</span><b>${esc(l.grammar[0] || l.title)}</b><small>${esc(l.grammar.slice(1).join(' · '))}</small></span></button>`).join('')}</div>`;
     app.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { SFX.play('tap'); grammarRun(CZ.lessons[+b.dataset.l]); });
+    app.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { SFX.play('tap'); guideLesson(CZ.guide[+b.dataset.g]); });
+  }
+
+  /* ════ GRAMMAR GUIDE: one short rule in small steps → 3 quick checks → practice ════ */
+  function guideLesson(g) {
+    const mark = (cs, m) => m && cs.includes(m) ? esc(cs).replace(esc(m), `<b style="color:var(--sea)">${esc(m)}</b>`) : esc(cs);
+    const steps = [
+      () => `<p class="hook">${esc(g.hook)}</p><ul class="rule">${g.rule.map(r => `<li>${esc(r)}</li>`).join('')}</ul>`,
+      () => (g.table ? `<div class="tbl"><table><thead><tr>${g.table.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${g.table.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '')
+        + g.examples.map((e, k) => `<div class="ex"><button class="say mini" data-ex="${k}" aria-label="Dinlə">🔊</button><span><span class="cs">${mark(e.cs, e.mark)}</span><small>${esc(e.az)}</small></span></div>`).join(''),
+      () => `<div class="trick">💡 ${esc(g.trick)}</div>${g.mistake ? `<div class="mistake"><span class="no">✗ ${esc(g.mistake.wrong)}</span><span class="ok">✓ ${esc(g.mistake.right)}</span><small>${esc(g.mistake.why_az)}</small></div>` : ''}`,
+    ];
+    const total = steps.length + g.check.length;
+    let i = 0, ok = 0;
+    const frame = (body, next) => {
+      app.innerHTML = `<button class="back" data-go="grammar">← Qaydalar</button><div class="prog"><i style="width:${i / total * 100}%"></i></div>
+        <div class="panel"><span class="tag">${esc(g.title)} · ${esc(g.level)}</span><h2 style="margin:4px 0 12px">${esc(g.emoji)} ${esc(g.title_az)}</h2>${body}
+        ${next ? `<div class="row" style="margin-top:16px"><button class="btn" id="nx">${next}</button></div>` : ''}</div>`;
+      app.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => speak(g.examples[+b.dataset.ex].cs, .85));
+      if (next) $('#nx').onclick = () => { SFX.play('tap'); i++; show(); };
+    };
+    const show = () => {
+      if (i < steps.length) return frame(steps[i](), i === steps.length - 1 ? 'Özünü yoxla →' : 'Davam →');
+      const c = g.check[i - steps.length];
+      if (!c) {
+        (S.read = S.read || {})[g.id] = ok; S.xp += 5 + ok * 2; save(); SFX.play(ok === g.check.length ? 'fanfare' : 'swoosh');
+        const L = g.practice && CZ.lessons.find(l => l.n === g.practice);
+        frame(`<div class="result"><div class="big">${ok}/${g.check.length}</div><p><b>${ok === g.check.length ? 'Qayda səndədir! 🤿' : 'Yaxşıdır! Qaydaya bir də bax, sonra test et.'}</b></p></div>
+          <div class="row">${L ? '<button class="btn" id="pr">Testə keç 🧩</button>' : ''}<button class="btn ghost" data-go="grammar">Qaydalar</button></div>`);
+        if (L) $('#pr').onclick = () => { SFX.play('tap'); grammarRun(L); };
+        return;
+      }
+      frame(`<div class="q">${esc(c.q).replace(/_{2,}/, '<u>&nbsp;?&nbsp;</u>')}</div><div class="opts">${c.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')}</div><div class="fb" id="fb"></div>`);
+      app.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+        if (app.querySelector('.opt.right')) return;
+        const right = +b.dataset.k === c.a; SFX.play(right ? 'correct' : 'wrong'); if (right) ok++; else b.classList.add('wrong');
+        app.querySelectorAll('.opt')[c.a].classList.add('right');
+        $('#fb').innerHTML = `${right ? '<span class="ok">Düzdür! 🐟</span>' : '<span class="no">Bu dəfə yox 🫧</span>'}<p style="margin:6px 0 0">💡 ${esc(c.why_az)}</p>
+          <div class="row" style="margin-top:10px"><button class="btn" id="nx2">Növbəti →</button></div>`;
+        $('#nx2').onclick = () => { i++; show(); };
+      });
+    };
+    show();
   }
   function grammarRun(L) {
     const items = shuffle(L.items).slice(0, 10);
@@ -348,26 +410,6 @@ function startApp() {
   function startTimer(sec, el) { clearInterval(timer); const t0 = Date.now();
     const tick = () => { const left = Math.max(0, sec - Math.floor((Date.now() - t0) / 1000)); el.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`; if (!left) clearInterval(timer); };
     tick(); timer = setInterval(tick, 1000); }
-  function ynTask({ kind, head, intro, items, after }) {
-    const ans = {};
-    app.innerHTML = `<button class="back" data-go="home">← Çıx</button>
-      <div class="examhead"><span>${head}</span><span class="timer" id="tm">--:--</span></div>
-      <div class="panel">${intro}
-        <div id="qs">${items.map((it, k) => it.opts.length === 2
-          ? `<div class="yn"><span><b>${k + 1}.</b> ${esc(it.q)}</span><span class="row">${it.opts.map((o, j) => `<button class="opt" data-k="${k}" data-j="${j}">${o}</button>`).join('')}</span></div>`
-          : `<div style="padding:10px 0;border-bottom:1px solid #e3ebf5"><b>${k + 1}.</b> ${esc(it.q)}<div class="opts" style="margin-top:8px">${it.opts.map((o, j) => `<button class="opt" data-k="${k}" data-j="${j}">${'ABCD'[j]}) ${esc(o)}</button>`).join('')}</div></div>`).join('')}</div>
-        <div class="row" style="margin-top:14px"><button class="btn" id="sub">Təhvil ver</button></div><div id="after"></div></div>`;
-    startTimer(kind === 'reading' ? 50 * 60 : 35 * 60, $('#tm'));
-    app.querySelectorAll('#qs .opt').forEach(b => b.onclick = () => { if (ans.done) return; const k = b.dataset.k;
-      app.querySelectorAll(`#qs .opt[data-k="${k}"]`).forEach(x => x.style.borderColor = 'transparent'); b.style.borderColor = 'var(--sea)'; ans[k] = +b.dataset.j; });
-    $('#sub').onclick = () => { if (ans.done) return; ans.done = true; clearInterval(timer); let ok = 0;
-      items.forEach((it, k) => { const btns = app.querySelectorAll(`#qs .opt[data-k="${k}"]`); btns[it.a].classList.add('right');
-        if (ans[k] === it.a) ok++; else if (ans[k] != null) btns[ans[k]].classList.add('wrong'); });
-      S.xp += ok * 2; save();
-      $('#after').innerHTML = `<div class="result" style="margin-top:14px"><div class="big">${ok}/${items.length}</div>
-        <b>${ok / items.length >= .6 ? 'Bu tapşırıqdan keçid səviyyəsindəsən ✓' : 'Hələ 60%-ə çatmır. Səhvlərə bax və yenidən cəhd et.'}</b></div>${after || ''}`;
-      $('#sub').remove(); };
-  }
   /* ════ EXAM MODE: 9 full exams in the official format ════ */
   const SUB = { reading: ['📖', 'Čtení · Oxu', 50], listening: ['🎧', 'Poslech · Dinləmə', 40], writing: ['✍️', 'Psaní · Yazı', 60], speaking: ['🗣️', 'Mluvení · Danışıq', 0] };
   function examMenu(X) {
@@ -445,6 +487,118 @@ function startApp() {
     });
   }
 
+  /* ════ NUMBERS GYM: generated drills (numbers.js) ════ */
+  const LEVELS_N = { easy: '0–100', mid: '100–999', hard: '1000+', year: 'illər', price: 'qiymət', phone: 'telefon' };
+  function clockSVG(h, m) {
+    const a = d => (d - 90) * Math.PI / 180, hx = (r, d) => `${60 + r * Math.cos(a(d))},${60 + r * Math.sin(a(d))}`;
+    const ticks = Array.from({ length: 12 }, (_, k) => `<line x1="${hx(46, k * 30).split(',')[0]}" y1="${hx(46, k * 30).split(',')[1]}" x2="${hx(52, k * 30).split(',')[0]}" y2="${hx(52, k * 30).split(',')[1]}" stroke="#0d2f6b" stroke-width="3" stroke-linecap="round"/>`).join('');
+    const hd = (h % 12) * 30 + m / 2, md = m * 6;
+    return `<svg viewBox="0 0 120 120" width="170" height="170" role="img" aria-label="saat ${h}:${String(m).padStart(2, '0')}" style="display:block;margin:0 auto 10px">
+      <circle cx="60" cy="60" r="56" fill="#fff" stroke="#1559b8" stroke-width="6"/>${ticks}
+      <line x1="60" y1="60" x2="${hx(28, hd).split(',')[0]}" y2="${hx(28, hd).split(',')[1]}" stroke="#0a1a33" stroke-width="7" stroke-linecap="round"/>
+      <line x1="60" y1="60" x2="${hx(44, md).split(',')[0]}" y2="${hx(44, md).split(',')[1]}" stroke="#ff6b6b" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="60" cy="60" r="5" fill="#0a1a33"/></svg>`;
+  }
+  function numbers() {
+    const D = CZNUM.DRILLS, lv = S.numLevel || 'easy', best = S.num || {};
+    app.innerHTML = `<button class="back" data-go="home">← Geri</button><h2 style="margin-bottom:4px">Rəqəmlər zalı 🔢</h2>
+      <p style="margin:0 0 10px;opacity:.85;font-weight:700">Hər dəfə yeni suallar. Bir raund 10 sualdır.</p>
+      <div class="chips" style="margin-bottom:14px">${Object.entries(LEVELS_N).map(([k, n]) => `<button class="chip" data-lv="${k}" style="cursor:pointer;color:inherit;font:inherit;font-weight:800;font-size:14px;${k === lv ? 'background:var(--yellow);color:var(--ink)' : ''}">${n}</button>`).join('')}</div>
+      <div class="grid">${Object.entries(D).map(([k, d]) => `<button class="tile" data-dr="${k}"><span class="ico">${d.emoji}</span><span><span class="tag">${best[k] != null ? `ən yaxşı ${best[k]}/10` : 'yeni'}</span><b>${d.az}</b><small>${esc(d.sub)}</small></span></button>`).join('')}</div>`;
+    app.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { S.numLevel = b.dataset.lv; save(); SFX.play('tap'); numbers(); });
+    app.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => { SFX.play('tap'); drill(b.dataset.dr); });
+  }
+  function drill(key) {
+    const D = CZNUM.DRILLS[key], lv = S.numLevel || 'easy'; let i = 0, ok = 0;
+    const show = () => {
+      if (i >= 10) { (S.num = S.num || {})[key] = Math.max(S.num[key] || 0, ok); S.xp += ok * 2; save(); return result(ok, 10, D.az, 'numbers'); }
+      const x = D.make(lv), listenOnly = key === 'listen' || x.hideSay;
+      app.innerHTML = `<button class="back" data-go="numbers">← Rəqəmlər</button><div class="prog"><i style="width:${i * 10}%"></i></div>
+        <div class="panel" style="text-align:center"><span class="tag">${D.emoji} ${D.az} · ${i + 1}/10</span>
+          ${x.clock ? clockSVG(...x.clock) : ''}
+          ${listenOnly ? '<button class="say" id="sp" aria-label="Dinlə" style="margin:14px auto;width:72px;height:72px;font-size:34px">🔊</button>' : ''}
+          <div class="q" style="font-size:${/^[\d. :]+$/.test(x.q) ? 44 : 26}px">${esc(x.q)}</div>
+          ${x.input ? `<input type="text" id="in" inputmode="numeric" autocomplete="off" placeholder="rəqəmlə yaz" aria-label="Cavab" style="text-align:center;font-size:26px"><div class="row"><button class="btn" id="chk">Yoxla</button></div>`
+            : `<div class="opts" style="text-align:left">${x.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')}</div>`}
+          <div class="fb" id="fb"></div></div>`;
+      if (listenOnly) { setTimeout(() => speak(x.say, .85), 250); $('#sp').onclick = () => speak(x.say, .7); }
+      const done = right => {
+        SFX.play(right ? 'correct' : 'wrong'); if (right) ok++;
+        $('#fb').innerHTML = `${right ? '<span class="ok">Düzdür! 🐟</span>' : `<span class="no">Düzgün: ${esc(x.right || x.shown)}</span>`}
+          <p style="margin:6px 0 0;font-weight:800">🔊 ${esc((key === 'listen' ? x.shown + ' = ' : '') + x.say.replace(/\d+/g, d => CZNUM.words(+d)))}</p>
+          <div class="row" style="margin-top:10px"><button class="btn ghost" id="again">🔊 Yenə dinlə</button><button class="btn" id="nx">Növbəti →</button></div>`;
+        $('#again').onclick = () => speak(x.say, .7); $('#nx').onclick = () => { i++; show(); };
+      };
+      if (x.input) { const inp = $('#in'); inp.focus(); const go2 = () => { if ($('#nx')) return; done(inp.value.replace(/\D/g, '') === x.input); };
+        $('#chk').onclick = go2; inp.onkeydown = e => { if (e.key === 'Enter') go2(); }; }
+      else app.querySelectorAll('.opt').forEach(b => b.onclick = () => { if (app.querySelector('.opt.right')) return;
+        const right = x.opts[+b.dataset.k] === x.right; app.querySelectorAll('.opt')[x.opts.indexOf(x.right)].classList.add('right'); if (!right) b.classList.add('wrong'); done(right); });
+    };
+    show();
+  }
+
+  /* ════ TOPIC PACKS: words · dialogues · text · quiz ════ */
+  function speakSeq(lines) { // dialogue: each speaker gets its own pitch so voices are easy to tell apart
+    if (!('speechSynthesis' in window)) return; speechSynthesis.cancel(); const who = [...new Set(lines.map(l => l.who))];
+    lines.forEach(l => { const u = new SpeechSynthesisUtterance(l.cs); u.lang = 'cs-CZ'; u.rate = .88; u.pitch = [1, 1.25, .8][who.indexOf(l.who) % 3]; if (voice) u.voice = voice; speechSynthesis.speak(u); });
+  }
+  function runQs(list, title, back, onDone) {
+    let i = 0, ok = 0;
+    const show = () => {
+      if (i >= list.length) { if (onDone) onDone(ok); S.xp += ok * 3; save(); return result(ok, list.length, title, back); }
+      const q = list[i], opts = q.type === 'tf' ? ['Pravda ✓', 'Nepravda ✗'] : q.opts, a = q.type === 'tf' ? (q.a ? 0 : 1) : q.a;
+      app.innerHTML = `<button class="back" id="bk">← Geri</button><div class="prog"><i style="width:${i / list.length * 100}%"></i></div>
+        <div class="panel"><span class="tag">${esc(title)} · ${i + 1}/${list.length}</span><div class="q">${esc(q.q).replace(/_{2,}/, '<u>&nbsp;?&nbsp;</u>')}</div>
+        <div class="opts ${q.type === 'tf' ? 'tf' : ''}">${opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o)}</button>`).join('')}</div><div class="fb" id="fb"></div></div>`;
+      $('#bk').onclick = () => go(back);
+      app.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+        if (app.querySelector('.opt.right')) return;
+        const right = +b.dataset.k === a; SFX.play(right ? 'correct' : 'wrong'); if (right) ok++; else b.classList.add('wrong');
+        app.querySelectorAll('.opt')[a].classList.add('right');
+        $('#fb').innerHTML = `${right ? '<span class="ok">Düzdür! 🐟</span>' : '<span class="no">Bu dəfə yox 🫧</span>'}${q.why_az ? `<p style="margin:6px 0 0">💡 ${esc(q.why_az)}</p>` : ''}
+          <div class="row" style="margin-top:10px"><button class="btn" id="nx">Növbəti →</button></div>`;
+        $('#nx').onclick = () => { i++; show(); };
+      });
+    };
+    show();
+  }
+  let curPack = null;
+  function topics(p) {
+    if (p) curPack = p;
+    if (!curPack) {
+      const done = S.topic || {};
+      app.innerHTML = `<button class="back" data-go="home">← Geri</button><h2 style="margin-bottom:12px">Mövzular 🗂️</h2>
+        <div class="grid">${CZ.topics.map((t, k) => `<button class="tile" data-tp="${k}"><span class="ico">${esc(t.emoji)}</span><span><span class="tag">${esc(t.title)}${done[t.id] ? ` · ✓ ${done[t.id]}` : ''}</span><b>${esc(t.title_az)}</b><small>${t.vocab.length} söz · ${t.dialogues.length} dialoq · mətn · quiz</small></span></button>`).join('')}</div>`;
+      app.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { SFX.play('tap'); topics(CZ.topics[+b.dataset.tp]); });
+      return;
+    }
+    const t = curPack, mark = n => { (S.topic = S.topic || {})[t.id] = Math.max(S.topic[t.id] || 0, n); save(); };
+    app.innerHTML = `<button class="back" id="all">← Mövzular</button><h2 style="margin-bottom:12px">${esc(t.emoji)} ${esc(t.title_az)}</h2>
+      <div class="grid">
+        <button class="tile" id="tw"><span class="ico">🃏</span><span><span class="tag">${esc(t.title)}</span><b>Sözlər</b><small>${t.vocab.length} söz, nümunə cümlə ilə</small></span></button>
+        ${t.dialogues.map((d, k) => `<button class="tile" data-dl="${k}"><span class="ico">💬</span><span><span class="tag">Dialoq ${k + 1}</span><b>${esc(d.title)}</b><small>${esc(d.situation_az)}</small></span></button>`).join('')}
+        <button class="tile" id="tt"><span class="ico">📄</span><span><span class="tag">Mətn</span><b>${esc(t.text.title)}</b><small>Oxu və 4 suala cavab ver</small></span></button>
+        <button class="tile" id="tq"><span class="ico">🎯</span><span><span class="tag">Quiz</span><b>${t.quiz.length} sual</b><small>Hansı ifadə uyğundur, düzgün forma</small></span></button>
+      </div>`;
+    $('#all').onclick = () => { curPack = null; topics(); };
+    $('#tw').onclick = () => cards(t.vocab, t.title_az);
+    $('#tq').onclick = () => runQs(t.quiz, 'Quiz · ' + t.title_az, 'topics', ok => mark(ok));
+    $('#tt').onclick = () => {
+      app.innerHTML = `<button class="back" data-go="topics">← ${esc(t.title_az)}</button><div class="panel"><span class="tag">📄 Mətn</span><h2 style="margin:4px 0 10px">${esc(t.text.title)}</h2>
+        <div class="row" style="flex:none;margin-bottom:10px"><button class="say" id="sp" aria-label="Dinlə">🔊</button></div><p class="storytext">${esc(t.text.cs)}</p>
+        <div class="row"><button class="btn" id="go">Suallara keç →</button></div></div>`;
+      $('#sp').onclick = () => speak(t.text.cs, .85); $('#go').onclick = () => runQs(t.text.questions, t.text.title, 'topics');
+    };
+    app.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const d = t.dialogues[+b.dataset.dl], who = [...new Set(d.lines.map(l => l.who))];
+      app.innerHTML = `<button class="back" data-go="topics">← ${esc(t.title_az)}</button><div class="panel"><span class="tag">💬 ${esc(d.situation_az)}</span><h2 style="margin:4px 0 10px">${esc(d.title)}</h2>
+        <div class="row" style="flex:none;margin-bottom:10px;align-items:center;gap:10px"><button class="say" id="all2" aria-label="Bütün dialoqu dinlə">▶</button><span style="font-weight:800;color:var(--muted)">Hamısını dinlə, ya da sətrə toxun</span></div>
+        ${d.lines.map((l, k) => `<div class="ln ${who.indexOf(l.who) % 2 ? 'r' : ''}" data-ln="${k}"><small>${esc(l.who)}</small>${esc(l.cs)}</div>`).join('')}
+        <div class="row" style="margin-top:14px"><button class="btn" id="go">Suallara keç →</button></div></div>`;
+      $('#all2').onclick = () => speakSeq(d.lines);
+      app.querySelectorAll('[data-ln]').forEach(x => x.onclick = () => speakSeq([d.lines[+x.dataset.ln]]));
+      $('#go').onclick = () => { speechSynthesis.cancel(); runQs(d.questions, d.title, 'topics'); }; });
+  }
+
   /* ════ STORIES: short interesting text → playful questions ════ */
   function stories() {
     const done = S.stories || {};
@@ -498,10 +652,10 @@ function startApp() {
     const pct = ok / n; SFX.play(pct >= .8 ? 'fanfare' : 'swoosh'); if (pct >= .8 && !S.done.d1) { S.done.d1 = true; S.xp += 20; save(); toast('Dalış 2 açıldı! 🏠 +20 xal'); }
     app.innerHTML = `<button class="back" data-go="home">← Geri</button><div class="panel result"><h2>${esc(title)}</h2>
       <div class="big">${ok}/${n}</div><p><b>${pct >= .8 ? 'Daha dərinə daldın! 🤿' : pct >= .6 ? 'Yaxşıdır! 80%-ə çatanda növbəti dalış açılır.' : 'Səhv etdiyin sözlər gündəlik təkrara düşdü 🫧'}</b></p>
-      <div class="row"><button class="btn ghost" data-go="home">Əsas səhifə</button><button class="btn" data-go="${back || (title === 'Qrammatika' ? 'grammar' : 'quiz')}">${back ? 'Növbəti hekayə' : 'Yenidən'}</button></div></div>`;
+      <div class="row"><button class="btn ghost" data-go="home">Əsas səhifə</button><button class="btn" data-go="${back || (title === 'Qrammatika' ? 'grammar' : 'quiz')}">${back === 'stories' ? 'Növbəti hekayə' : back ? 'Davam' : 'Yenidən'}</button></div></div>`;
   }
 
-  const ROUTES = { home, cards: () => cards(), quiz, grammar, review, stories };
+  const ROUTES = { home, cards: () => cards(), quiz, grammar, review, stories, numbers, topics: () => topics() };
   function go(r) { clearInterval(timer); if ('speechSynthesis' in window) speechSynthesis.cancel(); (ROUTES[r] || home)(); window.scrollTo(0, 0); }
   document.addEventListener('click', e => { const t = e.target.closest('[data-go]'); if (t) { SFX.play('tap'); go(t.dataset.go); } });
   home();

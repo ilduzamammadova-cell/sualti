@@ -1,6 +1,6 @@
 // Offline support for the private Czech B1 app. build-phone.mjs fills in BUILD and AUDIO.
-const V = '20261204154349';
-const CORE = ['./', 'index.html', 'sound.js', 'vault.bin', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const V = '20261204184832';
+const CORE = ['./', 'index.html', 'sound.js', 'numbers.js', 'vault.bin', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const AUDIO = ["model2024.bin","pec-vz.bin","pec-v1.bin","pec-v2.bin","cce-vz.bin","cce-v1.bin","cce-v2.bin"];
 
 self.addEventListener('install', e => {
